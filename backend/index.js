@@ -24,6 +24,7 @@ const authRoutes = require('./routes/auth.routes');
 const interventionsRoutes = require("./routes/interventions.routes");
 const ambulancesRoutes = require("./routes/ambulances.routes");
 const kpiRoutes = require('./routes/kpi.routes');
+const chatbotRoutes = require('./routes/chatbot.routes');
 
 app.use('/api/auth', authRoutes);
 app.use("/api/ambulances", ambulancesRoutes);
@@ -44,6 +45,8 @@ app.use('/api/ambulanciers', ambulancierRoutes);
 const { startAutoGeneration } = require('./services/appels.service');
 const { simulerDeplacement } = require('./services/agents.service');
 app.use("/stats", statsRoutes);
+
+app.use('/api/chatbot', chatbotRoutes);
 // startAutoGeneration();
 setInterval(simulerDeplacement, 5000);
 

@@ -1,10 +1,6 @@
-const Hopital = require('../models/Hopital');
 const fetch = (...args) => import('node-fetch').then(({ default: fetch }) => fetch(...args));
-// Hack pour importer `node-fetch` en CommonJS (car node-fetch v3 utilise ESM uniquement)
-// Cela permet d’appeler fetch comme dans un navigateur.
-// Fonction pour récupérer les hôpitaux proches d’une position (lat, lng) via Overpass API
+
 async function fetchHopitauxNearby(lat, lng, radius = 5000) {
-    // Requête Overpass API en langage Overpass QL
   const query = `
     [out:json];
     (
@@ -15,38 +11,56 @@ async function fetchHopitauxNearby(lat, lng, radius = 5000) {
     out center;
   `;
 
-  // Encodage de la requête pour l’URL
   const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
-  // Appel API Overpass avec fetch
-  const response = await fetch(url);
-  const data = await response.json();
- // Traitement des résultats
-return await Promise.all(data.elements
-   // On garde uniquement les éléments qui ont des coordonnées valides
-  .filter(el => (el.lat || el.center?.lat) && (el.lon || el.center?.lon))
-    // Construction de l’adresse si elle existe dans les tags OSM
-  .map(async h => {
-    const tags = h.tags || {};
-    const adresse = [
-      tags["addr:housenumber"],
-      tags["addr:street"],
-      tags["addr:postcode"],
-      tags["addr:city"]
-    ].filter(Boolean).join(', ');
-  // Position (si c’est un node → lat/lon, si c’est un way/relation → center.lat/center.lon)
-    const position = {
-      lat: h.lat || h.center?.lat,
-      lng: h.lon || h.center?.lon,
-    };
 
-    return {
-      id: h.id,
-      nom: tags.name || "Hôpital inconnu",
-      adresse: adresse || null,
-      position,
-    };
-  }));
+  try {
+    const response = await fetch(url);
+    const bodyText = await response.text();
 
+    // Si la réponse commence par '<' c'est du XML (erreur)
+    if (bodyText.trim().startsWith('<')) {
+      console.error('❌ Overpass returned XML (error or rate limit):', bodyText.substring(0, 500));
+      return []; // Retourne un tableau vide au lieu de lever une erreur
+    }
+
+    let data;
+    try {
+      data = JSON.parse(bodyText);
+    } catch (parseError) {
+      console.error('❌ Invalid JSON from Overpass:', bodyText.substring(0, 500));
+      return [];
+    }
+
+    if (!data.elements || !Array.isArray(data.elements)) {
+      console.warn('⚠️ No elements array in response');
+      return [];
+    }
+
+    return data.elements
+      .filter(el => (el.lat || el.center?.lat) && (el.lon || el.center?.lon))
+      .map(h => {
+        const tags = h.tags || {};
+        const adresse = [
+          tags["addr:housenumber"],
+          tags["addr:street"],
+          tags["addr:postcode"],
+          tags["addr:city"]
+        ].filter(Boolean).join(', ');
+
+        return {
+          id: h.id,
+          nom: tags.name || "Hôpital inconnu",
+          adresse: adresse || null,
+          position: {
+            lat: h.lat || h.center?.lat,
+            lng: h.lon || h.center?.lon,
+          },
+        };
+      });
+  } catch (error) {
+    console.error('❌ fetchHopitauxNearby error:', error.message);
+    return []; // Toujours retourner un tableau vide en cas d'erreur
+  }
 }
 
 module.exports = { fetchHopitauxNearby };
